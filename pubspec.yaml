@@ -1,0 +1,68 @@
+name: transactly
+description: SMS-powered personal finance tracker for Malawi.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.10.8 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State management
+  flutter_riverpod: ^2.6.1
+  riverpod_annotation: ^2.3.5
+
+  # Database
+  drift: ^2.22.1
+  sqlite3_flutter_libs: ^0.5.24
+  path_provider: ^2.1.5
+  path: ^1.9.1
+
+  # Routing
+  go_router: ^14.8.1
+
+  # Immutable models
+  freezed_annotation: ^3.0.0  
+  json_annotation: ^4.9.0
+
+  # SMS reading (Android only)
+  another_telephony: 0.4.1
+
+  # Notifications
+  flutter_local_notifications: ^18.0.1
+
+  # Charts
+  fl_chart: ^0.70.2
+
+  # Icons
+  hugeicons: ^0.0.7
+
+  # Permissions
+  permission_handler: ^11.3.1
+
+  # Utilities
+  shared_preferences: ^2.3.3
+  uuid: ^4.5.1
+  intl: ^0.20.2
+  google_fonts: ^6.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+  # Code generation
+  build_runner: ^2.4.13
+  drift_dev: ^2.22.1
+  riverpod_generator: ^2.6.3
+  freezed: ^3.0.0  
+  json_serializable: ^6.9.0
+
+  # Lint helpers
+  custom_lint: ^0.7.5               # stays the same
+  riverpod_lint: ^2.6.3 
+
+flutter:
+  uses-material-design: true
