@@ -54,37 +54,37 @@ class OnboardingNotifier extends _$OnboardingNotifier {
 
   void nextStep() {
     final next = switch (state.step) {
-      OnboardingStep.welcome => OnboardingStep.account,
-      OnboardingStep.account => OnboardingStep.bank,
-      OnboardingStep.bank    => OnboardingStep.bank,
+      OnboardingStep.welcome   => OnboardingStep.account,
+      OnboardingStep.account   => OnboardingStep.bank,
+      OnboardingStep.bank      => OnboardingStep.smsImport,
+      OnboardingStep.smsImport => OnboardingStep.smsImport,
     };
     state = state.copyWith(step: next, error: null);
   }
 
   void previousStep() {
     final prev = switch (state.step) {
-      OnboardingStep.welcome => OnboardingStep.welcome,
-      OnboardingStep.account => OnboardingStep.welcome,
-      OnboardingStep.bank    => OnboardingStep.account,
+      OnboardingStep.welcome   => OnboardingStep.welcome,
+      OnboardingStep.account   => OnboardingStep.welcome,
+      OnboardingStep.bank      => OnboardingStep.account,
+      OnboardingStep.smsImport => OnboardingStep.bank,
     };
     state = state.copyWith(step: prev, error: null);
   }
 
-  // ── Finish ─────────────────────────────────────────────────────────────────
+  // ── Step 3: Save account and advance to SMS import ─────────────────────────
 
-  /// Creates the first account, saves user name, marks onboarding done.
-  /// Returns true on success.
-  Future<bool> finish() async {
+  /// Creates the first account and saves user name.
+  /// Does NOT mark onboarding complete — that happens after SMS import.
+  Future<bool> saveAccountAndContinue() async {
     if (!state.canFinish) return false;
 
     state = state.copyWith(isLoading: true, error: null);
 
     try {
-      // Save user name to prefs
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_kUserNameKey, state.name.trim());
 
-      // Create and save the first account
       final account = Account(
         id: const Uuid().v4(),
         name: state.accountName.trim(),
@@ -99,14 +99,10 @@ class OnboardingNotifier extends _$OnboardingNotifier {
 
       await ref.read(accountsRepositoryProvider).addAccount(account);
 
-      // Mark onboarding complete
-      await prefs.setBool(_kOnboardingDoneKey, true);
-
-      // Invalidate the check so the router re-evaluates
-      ref.invalidate(isOnboardingCompleteProvider);
-      ref.invalidate(userNameProvider);
-
-      state = state.copyWith(isLoading: false);
+      state = state.copyWith(
+        isLoading: false,
+        step: OnboardingStep.smsImport,
+      );
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -115,6 +111,15 @@ class OnboardingNotifier extends _$OnboardingNotifier {
       );
       return false;
     }
+  }
+
+  // ── Step 4: Complete onboarding after SMS import ───────────────────────────
+
+  Future<void> completeOnboarding() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kOnboardingDoneKey, true);
+    ref.invalidate(isOnboardingCompleteProvider);
+    ref.invalidate(userNameProvider);
   }
 
   AccountType _resolveAccountType(String bankName) {

@@ -12,6 +12,7 @@ import '../../accounts/presentation/accounts_provider.dart';
 import '../../budgets/domain/budget.dart';
 import '../../budgets/presentation/budgets_provider.dart';
 import '../../onboarding/presentation/onboarding_notifier.dart';
+import '../../transactions/presentation/add_transaction_sheet.dart';
 import '../../transactions/presentation/sms_import_sheet.dart';
 import '../../transactions/domain/i_transactions_repository.dart';
 import '../../transactions/domain/transaction.dart';
@@ -481,10 +482,10 @@ class _RecentTransactions extends ConsumerWidget {
                 onTap: () => showSmsImportSheet(context),
                 child: Row(
                   children: [
-                    Icon(HugeIcons.strokeRoundedMessage01,
+                    Icon(HugeIcons.strokeRoundedRefresh,
                         size: 13, color: AppColors.primary),
                     AppSpacing.hGapXs,
-                    Text('Import SMS',
+                    Text('Refresh',
                         style: AppTextStyles.bodySmall
                             .copyWith(color: AppColors.primary)),
                   ],
@@ -601,7 +602,7 @@ class _AddTransactionFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FloatingActionButton(
-      onPressed: () => showSmsImportSheet(context),
+      onPressed: () => showAddTransactionSheet(context),
       backgroundColor: AppColors.primary,
       foregroundColor: AppColors.textInverse,
       elevation: 0,

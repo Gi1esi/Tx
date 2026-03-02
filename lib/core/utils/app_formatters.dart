@@ -52,15 +52,16 @@ abstract class AppFormatters {
   /// Yesterday → "Yesterday, 20:21"
   /// This week → "Monday, 08:43"
   /// Older     → "25 Jan 2026"
-  static String smartDate(DateTime date) {
+  static String smartDate(DateTime date, {bool includeTime = true}) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final dateDay = DateTime(date.year, date.month, date.day);
     final diff = today.difference(dateDay).inDays;
+    final time = includeTime ? ', ${_timeOnly.format(date)}' : '';
 
-    if (diff == 0) return 'Today, ${_timeOnly.format(date)}';
-    if (diff == 1) return 'Yesterday, ${_timeOnly.format(date)}';
-    if (diff < 7)  return '${_dayName.format(date)}, ${_timeOnly.format(date)}';
+    if (diff == 0) return 'Today$time';
+    if (diff == 1) return 'Yesterday$time';
+    if (diff < 7)  return '${_dayName.format(date)}$time';
     return _dateMedium.format(date);
   }
 }

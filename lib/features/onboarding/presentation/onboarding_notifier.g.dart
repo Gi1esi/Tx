@@ -42,7 +42,7 @@ final userNameProvider = FutureProvider<String>.internal(
 // ignore: unused_element
 typedef UserNameRef = FutureProviderRef<String>;
 String _$onboardingNotifierHash() =>
-    r'04502c61ba5d26d123965d8eac0f08ef680cf6d8';
+    r'9e671691d1acd934869841dc07349adc3685d45e';
 
 /// See also [OnboardingNotifier].
 @ProviderFor(OnboardingNotifier)

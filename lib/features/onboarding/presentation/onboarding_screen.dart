@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons/hugeicons.dart';
+import 'package:another_telephony/telephony.dart' as another_telephony;
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../features/transactions/data/sms/parsers/sms_import_service.dart';
 import '../domain/onboarding_state.dart';
 import '../domain/supported_providers.dart';
 import 'onboarding_notifier.dart';
@@ -41,9 +43,10 @@ class OnboardingScreen extends ConsumerWidget {
                 child: KeyedSubtree(
                   key: ValueKey(state.step),
                   child: switch (state.step) {
-                    OnboardingStep.welcome => const _WelcomeStep(),
-                    OnboardingStep.account => const _AccountStep(),
-                    OnboardingStep.bank    => const _BankStep(),
+                    OnboardingStep.welcome   => const _WelcomeStep(),
+                    OnboardingStep.account   => const _AccountStep(),
+                    OnboardingStep.bank      => const _BankStep(),
+                    OnboardingStep.smsImport => const _SmsImportStep(),
                   },
                 ),
               ),
@@ -321,13 +324,7 @@ class _BankStep extends ConsumerWidget {
         onPressed: state.isLoading
             ? null
             : state.canFinish
-                ? () async {
-                    final success = await notifier.finish();
-                    if (success && context.mounted) {
-                      // Navigate to dashboard — router will handle this
-                      // via isOnboardingCompleteProvider invalidation
-                    }
-                  }
+                ? () => notifier.saveAccountAndContinue()
                 : null,
         style: ElevatedButton.styleFrom(
           disabledBackgroundColor: AppColors.surfaceHigh,
@@ -342,7 +339,7 @@ class _BankStep extends ConsumerWidget {
                   color: AppColors.textInverse,
                 ),
               )
-            : const Text('Get Started'),
+            : const Text('Continue'),
       ),
     );
   }
@@ -427,6 +424,219 @@ class _ProviderTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+// ── Step 4: SMS Import ────────────────────────────────────────────────────────
+
+enum _SmsStage { idle, requesting, scanning, done, error }
+
+class _SmsImportStep extends ConsumerStatefulWidget {
+  const _SmsImportStep();
+
+  @override
+  ConsumerState<_SmsImportStep> createState() => _SmsImportStepState();
+}
+
+class _SmsImportStepState extends ConsumerState<_SmsImportStep> {
+  _SmsStage _stage = _SmsStage.idle;
+  int _imported = 0;
+  String? _error;
+
+  @override
+  Widget build(BuildContext context) {
+    return _StepScaffold(
+      icon: HugeIcons.strokeRoundedMessage01,
+      title: 'Import your\ntransactions',
+      subtitle: 'We\'ll scan the last 24 months of\nSMS messages from your bank.',
+      onBack: _stage == _SmsStage.idle
+          ? ref.read(onboardingNotifierProvider.notifier).previousStep
+          : null,
+      content: _buildContent(),
+      button: _buildButton(context),
+    );
+  }
+
+  Widget _buildContent() {
+    return switch (_stage) {
+      _SmsStage.idle => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _InfoRow(
+              icon: HugeIcons.strokeRoundedCheckmarkCircle01,
+              color: AppColors.primary,
+              text: 'Last 24 months of NBM messages',
+            ),
+            AppSpacing.gapMd,
+            _InfoRow(
+              icon: HugeIcons.strokeRoundedCheckmarkCircle01,
+              color: AppColors.primary,
+              text: 'Safe — nothing leaves your device',
+            ),
+            AppSpacing.gapMd,
+            _InfoRow(
+              icon: HugeIcons.strokeRoundedCheckmarkCircle01,
+              color: AppColors.primary,
+              text: 'You can skip this and import later',
+            ),
+          ],
+        ),
+      _SmsStage.requesting || _SmsStage.scanning => Center(
+          child: Column(
+            children: [
+              const CircularProgressIndicator(
+                  color: AppColors.primary, strokeWidth: 2.5),
+              AppSpacing.gapLg,
+              Text(
+                _stage == _SmsStage.requesting
+                    ? 'Requesting permission…'
+                    : 'Scanning inbox…',
+                style: AppTextStyles.bodyMedium
+                    .copyWith(color: AppColors.textSecondary),
+              ),
+            ],
+          ),
+        ),
+      _SmsStage.done => Column(
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: AppColors.primaryMuted,
+                borderRadius: AppRadius.cardRadius,
+              ),
+              child: const Icon(HugeIcons.strokeRoundedCheckmarkCircle01,
+                  color: AppColors.primary, size: 28),
+            ),
+            AppSpacing.gapLg,
+            Text(
+              _imported == 0
+                  ? 'No new transactions found'
+                  : '$_imported transaction${_imported == 1 ? '' : 's'} imported',
+              style: AppTextStyles.headingSmall,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      _SmsStage.error => Column(
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: AppColors.expenseMuted,
+                borderRadius: AppRadius.cardRadius,
+              ),
+              child: const Icon(HugeIcons.strokeRoundedAlert01,
+                  color: AppColors.expense, size: 28),
+            ),
+            AppSpacing.gapLg,
+            Text(
+              _error ?? 'Permission denied.',
+              style: AppTextStyles.bodyMedium
+                  .copyWith(color: AppColors.textSecondary),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+    };
+  }
+
+  Widget _buildButton(BuildContext context) {
+    if (_stage == _SmsStage.done || _stage == _SmsStage.error) {
+      return ElevatedButton(
+        onPressed: () async {
+          await ref
+              .read(onboardingNotifierProvider.notifier)
+              .completeOnboarding();
+        },
+        child: const Text('Go to Dashboard'),
+      );
+    }
+
+    if (_stage == _SmsStage.scanning || _stage == _SmsStage.requesting) {
+      return ElevatedButton(
+        onPressed: null,
+        style: ElevatedButton.styleFrom(
+          disabledBackgroundColor: AppColors.surfaceHigh,
+        ),
+        child: const Text('Scanning…'),
+      );
+    }
+
+    return Column(
+      children: [
+        ElevatedButton(
+          onPressed: _startImport,
+          child: const Text('Scan Inbox'),
+        ),
+        AppSpacing.gapMd,
+        OutlinedButton(
+          onPressed: () async {
+            await ref
+                .read(onboardingNotifierProvider.notifier)
+                .completeOnboarding();
+          },
+          child: const Text('Skip for now'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _startImport() async {
+    setState(() => _stage = _SmsStage.requesting);
+
+    final telephony = another_telephony.Telephony.instance;
+    final granted = await telephony.requestPhoneAndSmsPermissions ?? false;
+
+    if (!granted) {
+      setState(() {
+        _stage = _SmsStage.error;
+        _error = 'Permission denied. You can import later from the dashboard.';
+      });
+      return;
+    }
+
+    setState(() => _stage = _SmsStage.scanning);
+
+    try {
+      final result = await ref
+          .read(smsImportServiceProvider)
+          .importInitial(months: 24);
+      setState(() {
+        _stage    = _SmsStage.done;
+        _imported = result.imported;
+      });
+    } catch (e) {
+      setState(() {
+        _stage = _SmsStage.error;
+        _error = 'Import failed. You can try again from the dashboard.';
+      });
+    }
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.icon,
+    required this.color,
+    required this.text,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: color),
+        AppSpacing.hGapMd,
+        Expanded(child: Text(text, style: AppTextStyles.bodyMedium)),
+      ],
     );
   }
 }

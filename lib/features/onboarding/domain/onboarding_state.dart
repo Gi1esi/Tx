@@ -2,7 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'onboarding_state.freezed.dart';
 
-enum OnboardingStep { welcome, account, bank }
+enum OnboardingStep { welcome, account, bank, smsImport }
 
 @freezed
 abstract class OnboardingState with _$OnboardingState {
@@ -27,8 +27,9 @@ abstract class OnboardingState with _$OnboardingState {
   bool get canFinish => bankName.isNotEmpty;
 
   double get progress => switch (step) {
-        OnboardingStep.welcome => 0.33,
-        OnboardingStep.account => 0.66,
-        OnboardingStep.bank    => 1.0,
+        OnboardingStep.welcome   => 0.25,
+        OnboardingStep.account   => 0.50,
+        OnboardingStep.bank      => 0.75,
+        OnboardingStep.smsImport => 1.0,
       };
 }

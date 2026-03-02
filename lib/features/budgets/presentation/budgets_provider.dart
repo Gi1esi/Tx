@@ -74,15 +74,18 @@ class BudgetsNotifier extends _$BudgetsNotifier {
   IBudgetsRepository get _repo => ref.read(budgetsRepositoryProvider);
 
   Future<bool> addBudget(Budget budget) async {
-    // Enforce no-overlap rule before inserting
-    final overlap = await _repo.hasOverlap(
-      categoryId: budget.categoryId,
-      startDate: budget.startDate,
-      endDate: budget.endDate,
-    );
-    if (overlap) return false;
-    await _repo.addBudget(budget);
-    return true;
+    try {
+      final overlap = await _repo.hasOverlap(
+        categoryId: budget.categoryId,
+        startDate: budget.startDate,
+        endDate: budget.endDate,
+      );
+      if (overlap) return false;
+      await _repo.addBudget(budget);
+      return true;
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<bool> updateBudget(Budget budget) async {
