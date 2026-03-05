@@ -122,6 +122,14 @@ class TransactionsRepository implements ITransactionsRepository {
       _dao.getSpendingByCategory(accountId: accountId, from: from, to: to);
 
   @override
+  Future<Map<String?, double>> getIncomeByCategory({
+    required String accountId,
+    required DateTime from,
+    required DateTime to,
+  }) =>
+      _dao.getIncomeByCategory(accountId: accountId, from: from, to: to);
+
+  @override
   Future<double> getSpentForCategory({
     required String categoryId,
     required DateTime from,
@@ -134,6 +142,13 @@ class TransactionsRepository implements ITransactionsRepository {
         to: to,
         accountId: accountId,
       );
+
+  @override
+  Future<Map<String, Map<String, double>>> getMonthlyTotals({
+    required String accountId,
+    int months = 6,
+  }) =>
+      _dao.getMonthlyTotals(accountId: accountId, months: months);
 
   // ── Mappers ────────────────────────────────────────────────────────────────
 

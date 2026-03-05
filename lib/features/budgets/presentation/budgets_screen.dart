@@ -458,11 +458,22 @@ class _AddBudgetSheetState extends ConsumerState<_AddBudgetSheet> {
 
       if (success) {
         Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Budget created for ${_category!.name}',
+              style: AppTextStyles.bodyMedium
+                  .copyWith(color: AppColors.textInverse),
+            ),
+            backgroundColor: AppColors.primary,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 2),
+          ),
+        );
       } else {
         setState(() {
           _saving       = false;
-          _categoryError =
-              'A budget for this category already covers that period.';
+          _categoryError = 'This category already has an active budget.';
         });
       }
     } catch (e) {

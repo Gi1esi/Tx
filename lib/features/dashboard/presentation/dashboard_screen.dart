@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+import '../../../core/settings/month_start_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_formatters.dart';
 import '../../../core/theme/app_icons.dart';
@@ -11,8 +12,11 @@ import '../../accounts/domain/account.dart';
 import '../../accounts/presentation/accounts_provider.dart';
 import '../../budgets/domain/budget.dart';
 import '../../budgets/presentation/budgets_provider.dart';
+import '../../categories/presentation/categories_provider.dart';
 import '../../onboarding/presentation/onboarding_notifier.dart';
 import '../../transactions/presentation/add_transaction_sheet.dart';
+import '../../transactions/presentation/edit_transaction_sheet.dart';
+import '../../transactions/presentation/split_transaction_sheet.dart';
 import '../../transactions/presentation/sms_import_sheet.dart';
 import '../../transactions/domain/i_transactions_repository.dart';
 import '../../transactions/domain/transaction.dart';
@@ -211,46 +215,64 @@ class _PeriodSelector extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final selected = ref.watch(_selectedPeriodProvider);
+    final selected      = ref.watch(_selectedPeriodProvider);
+    final monthStartDay = ref.watch(monthStartDayProvider);
+    final now           = DateTime.now();
 
-    return SizedBox(
-      height: 48,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(
-            AppSpacing.x2l, AppSpacing.md, AppSpacing.x2l, 0),
-        scrollDirection: Axis.horizontal,
-        children: InsightsPeriod.values.map((period) {
-          final isSelected = period == selected;
-          return GestureDetector(
-            onTap: () =>
-                ref.read(_selectedPeriodProvider.notifier).state = period,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              margin: const EdgeInsets.only(right: AppSpacing.sm),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.xs,
-              ),
-              decoration: BoxDecoration(
-                color: isSelected ? AppColors.primary : AppColors.surface,
-                borderRadius: AppRadius.chipRadius,
-                border: Border.all(
-                  color: isSelected ? AppColors.primary : AppColors.surfaceBorder,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 36,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x2l, 0, AppSpacing.x2l, 0),
+            scrollDirection: Axis.horizontal,
+            children: InsightsPeriod.values.map((period) {
+              final isSelected = period == selected;
+              return GestureDetector(
+                onTap: () =>
+                    ref.read(_selectedPeriodProvider.notifier).state = period,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: const EdgeInsets.only(right: AppSpacing.sm),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.xs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelected ? AppColors.primary : AppColors.surface,
+                    borderRadius: AppRadius.chipRadius,
+                    border: Border.all(
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.surfaceBorder,
+                    ),
+                  ),
+                  child: Text(
+                    period.label,
+                    style: AppTextStyles.labelMedium.copyWith(
+                      color: isSelected
+                          ? AppColors.textInverse
+                          : AppColors.textSecondary,
+                      letterSpacing: 0,
+                    ),
+                  ),
                 ),
-              ),
-              child: Text(
-                period.label,
-                style: AppTextStyles.labelMedium.copyWith(
-                  color: isSelected
-                      ? AppColors.textInverse
-                      : AppColors.textSecondary,
-                  letterSpacing: 0,
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
+              );
+            }).toList(),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.x2l, AppSpacing.sm, AppSpacing.x2l, 0),
+          child: Text(
+            selected.dateRangeLabel(now, monthStartDay: monthStartDay),
+            style: AppTextStyles.bodySmall
+                .copyWith(color: AppColors.textDisabled),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -262,14 +284,15 @@ class _HeroCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final period = ref.watch(_selectedPeriodProvider);
-    final txAsync = ref.watch(transactionsStreamProvider);
+    final period        = ref.watch(_selectedPeriodProvider);
+    final monthStartDay = ref.watch(monthStartDayProvider);
+    final txAsync       = ref.watch(transactionsStreamProvider);
 
     final now  = DateTime.now();
-    final from = period.startDate(now) ?? DateTime(2000);
+    final from = period.startDate(now, monthStartDay: monthStartDay) ?? DateTime(2000);
 
     final transactions = txAsync.valueOrNull
-            ?.where((tx) => tx.transactionDate.isAfter(from))
+            ?.where((tx) => !tx.transactionDate.isBefore(from))
             .toList() ??
         [];
 
@@ -546,51 +569,78 @@ class _EmptyTransactions extends StatelessWidget {
   }
 }
 
-class _TransactionRow extends StatelessWidget {
+class _TransactionRow extends ConsumerWidget {
   const _TransactionRow({required this.transaction});
   final Transaction transaction;
 
   @override
-  Widget build(BuildContext context) {
-    final isCredit = transaction.transactionType == TransactionType.credit;
-    final color    = isCredit ? AppColors.income : AppColors.expense;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isCredit  = transaction.transactionType == TransactionType.credit;
+    final color     = isCredit ? AppColors.income : AppColors.expense;
+    final cats      = ref.watch(categoriesStreamProvider).valueOrNull ?? [];
+    final cat       = transaction.categoryId != null
+        ? cats.where((c) => c.id == transaction.categoryId).firstOrNull
+        : null;
+    final iconColor = cat != null ? AppColors.fromHex(cat.colorHex) : color;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: AppColors.muted(color),
-              borderRadius: AppRadius.inputRadius,
+    return GestureDetector(
+      onTap: () => showEditTransactionSheet(context, transaction),
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+        child: Row(
+          children: [
+            Container(
+              width: 42, height: 42,
+              decoration: BoxDecoration(
+                  color: AppColors.muted(iconColor),
+                  borderRadius: AppRadius.inputRadius),
+              child: Icon(
+                cat != null
+                    ? AppIcons.get(cat.iconName)
+                    : isCredit ? AppIcons.moneyIn : AppIcons.moneyOut,
+                size: 19, color: iconColor,
+              ),
             ),
-            child: Icon(
-                isCredit ? AppIcons.moneyIn : AppIcons.moneyOut,
-                size: 19,
-                color: color),
-          ),
-          AppSpacing.hGapMd,
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            AppSpacing.hGapMd,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(transaction.description,
+                      style: AppTextStyles.labelLarge,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  AppSpacing.gapXs,
+                  Text(AppFormatters.smartDate(transaction.transactionDate),
+                      style: AppTextStyles.bodySmall),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(transaction.description,
-                    style: AppTextStyles.labelLarge,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                Text(
+                  '${isCredit ? '+' : '-'}${AppFormatters.currencyShort(transaction.amount)}',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                      color: color, fontWeight: FontWeight.w600),
+                ),
                 AppSpacing.gapXs,
-                Text(AppFormatters.smartDate(transaction.transactionDate),
-                    style: AppTextStyles.bodySmall),
+                if (!transaction.isSplitChild)
+                  GestureDetector(
+                    onTap: () => showSplitTransactionSheet(context, transaction),
+                    behavior: HitTestBehavior.opaque,
+                    child: Text('split',
+                        style: AppTextStyles.bodySmall.copyWith(
+                            fontSize: 9, color: AppColors.textDisabled)),
+                  )
+                else
+                  Text('split',
+                      style: AppTextStyles.bodySmall
+                          .copyWith(fontSize: 9, color: AppColors.textDisabled)),
               ],
             ),
-          ),
-          Text(
-            '${isCredit ? '+' : '-'}${AppFormatters.currencyShort(transaction.amount)}',
-            style: AppTextStyles.amountSmall.copyWith(color: color),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

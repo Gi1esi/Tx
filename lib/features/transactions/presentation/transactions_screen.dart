@@ -10,6 +10,8 @@ import '../../../core/utils/app_formatters.dart';
 import '../../categories/presentation/categories_provider.dart';
 import '../domain/transaction.dart';
 import '../presentation/add_transaction_sheet.dart';
+import '../presentation/edit_transaction_sheet.dart';
+import '../presentation/split_transaction_sheet.dart';
 import '../presentation/transactions_provider.dart';
 
 // ── Filter state ──────────────────────────────────────────────────────────────
@@ -331,51 +333,99 @@ class _DateGroup extends StatelessWidget {
 
 // ── Transaction tile ──────────────────────────────────────────────────────────
 
-class _TransactionTile extends StatelessWidget {
+class _TransactionTile extends ConsumerWidget {
   const _TransactionTile({required this.transaction});
   final Transaction transaction;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isCredit = transaction.transactionType == TransactionType.credit;
     final color    = isCredit ? AppColors.income : AppColors.expense;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Row(
-        children: [
-          Container(
-            width: 42, height: 42,
-            decoration: BoxDecoration(
-                color: AppColors.muted(color), borderRadius: AppRadius.inputRadius),
-            child: Icon(isCredit ? AppIcons.moneyIn : AppIcons.moneyOut, size: 19, color: color),
-          ),
-          AppSpacing.hGapMd,
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final cats     = ref.watch(categoriesStreamProvider).valueOrNull ?? [];
+    final cat      = transaction.categoryId != null
+        ? cats.where((c) => c.id == transaction.categoryId).firstOrNull
+        : null;
+    final iconColor = cat != null ? AppColors.fromHex(cat.colorHex) : color;
+
+    return GestureDetector(
+      onTap: () => showEditTransactionSheet(context, transaction),
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: Row(
+          children: [
+            // Icon
+            Container(
+              width: 42, height: 42,
+              decoration: BoxDecoration(
+                  color: AppColors.muted(iconColor),
+                  borderRadius: AppRadius.inputRadius),
+              child: Icon(
+                cat != null
+                    ? AppIcons.get(cat.iconName)
+                    : isCredit ? AppIcons.moneyIn : AppIcons.moneyOut,
+                size: 19, color: iconColor,
+              ),
+            ),
+            AppSpacing.hGapMd,
+
+            // Description + time + category
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(transaction.description,
+                      style: AppTextStyles.labelLarge,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  AppSpacing.gapXs,
+                  Row(children: [
+                    Text(AppFormatters.timeOnly(transaction.transactionDate),
+                        style: AppTextStyles.bodySmall),
+                    Text(' · ', style: AppTextStyles.bodySmall
+                        .copyWith(color: AppColors.textDisabled)),
+                    Flexible(
+                      child: Text(
+                        cat?.name ?? 'Uncategorised',
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: cat != null
+                              ? AppColors.fromHex(cat.colorHex)
+                              : AppColors.textDisabled,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+
+            // Amount + split label
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(transaction.description, style: AppTextStyles.labelLarge,
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  '${isCredit ? '+' : '-'}${AppFormatters.currencyShort(transaction.amount)}',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                      color: color, fontWeight: FontWeight.w600),
+                ),
                 AppSpacing.gapXs,
-                Text(AppFormatters.timeOnly(transaction.transactionDate),
-                    style: AppTextStyles.bodySmall),
+                if (!transaction.isSplitChild)
+                  GestureDetector(
+                    onTap: () => showSplitTransactionSheet(context, transaction),
+                    behavior: HitTestBehavior.opaque,
+                    child: Text('split',
+                        style: AppTextStyles.bodySmall.copyWith(
+                            fontSize: 9, color: AppColors.textDisabled)),
+                  )
+                else
+                  Text('split',
+                      style: AppTextStyles.bodySmall
+                          .copyWith(fontSize: 9, color: AppColors.textDisabled)),
               ],
             ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${isCredit ? '+' : '-'}${AppFormatters.currencyShort(transaction.amount)}',
-                style: AppTextStyles.amountSmall.copyWith(color: color),
-              ),
-              if (transaction.source == TransactionSource.manual)
-                Text('manual',
-                    style: AppTextStyles.bodySmall
-                        .copyWith(fontSize: 9, color: AppColors.textDisabled)),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

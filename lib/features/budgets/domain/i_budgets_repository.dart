@@ -12,12 +12,7 @@ abstract class IBudgetsRepository {
   Future<List<Budget>> getByCategory(String categoryId);
 
   /// Check for overlapping date ranges before inserting/updating
-  Future<bool> hasOverlap({
-    required String categoryId,
-    required DateTime startDate,
-    required DateTime endDate,
-    String? excludeId,
-  });
+  Future<bool> hasActiveBudget(String categoryId);
 
   Future<void> addBudget(Budget budget);
 

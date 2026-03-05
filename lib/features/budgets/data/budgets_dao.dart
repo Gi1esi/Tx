@@ -30,25 +30,20 @@ class BudgetsDao extends DatabaseAccessor<AppDatabase>
             ..where((t) => t.categoryId.equals(categoryId)))
           .get();
 
-  /// Returns true if a proposed [startDate, endDate] window overlaps any
-  /// existing budget for [categoryId]. Pass [excludeId] when editing.
-  Future<bool> hasOverlap({
-    required String categoryId,
-    required DateTime startDate,
-    required DateTime endDate,
-    String? excludeId,
-  }) async {
-    final query = select(budgetsTable)
-      ..where((t) =>
-          t.categoryId.equals(categoryId) &
-          t.startDate.isSmallerOrEqualValue(endDate) &
-          t.endDate.isBiggerOrEqualValue(startDate));
-
-    if (excludeId != null) {
-      query.where((t) => t.id.equals(excludeId).not());
-    }
-
-    return (await query.getSingleOrNull()) != null;
+  /// Returns true if an active (not yet ended) budget exists for this category.
+  Future<bool> hasActiveBudget(String categoryId) async {
+    // Strip time so a budget ending today is still considered active
+    final today = DateTime(
+      DateTime.now().year,
+      DateTime.now().month,
+      DateTime.now().day,
+    );
+    final results = await (select(budgetsTable)
+          ..where((t) =>
+              t.categoryId.equals(categoryId) &
+              t.endDate.isBiggerOrEqualValue(today)))
+        .get();
+    return results.isNotEmpty;
   }
 
   Future<void> insertBudget(BudgetsTableCompanion budget) =>

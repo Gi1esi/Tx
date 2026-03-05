@@ -34,18 +34,8 @@ class BudgetsRepository implements IBudgetsRepository {
   }
 
   @override
-  Future<bool> hasOverlap({
-    required String categoryId,
-    required DateTime startDate,
-    required DateTime endDate,
-    String? excludeId,
-  }) =>
-      _dao.hasOverlap(
-        categoryId: categoryId,
-        startDate: startDate,
-        endDate: endDate,
-        excludeId: excludeId,
-      );
+  Future<bool> hasActiveBudget(String categoryId) =>
+      _dao.hasActiveBudget(categoryId);
 
   @override
   Future<void> addBudget(Budget budget) =>

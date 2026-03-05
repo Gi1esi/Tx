@@ -27,36 +27,43 @@ Stream<List<Budget>> budgetsStream(Ref ref) =>
 // ── Computed: BudgetStatus list ────────────────────────────────────────────
 
 /// Joins active budgets with real spending and category info.
-/// This is what the UI consumes — never raw Budget objects.
+/// Stream-based so the UI updates immediately when a budget is added/deleted.
 @riverpod
-Future<List<BudgetStatus>> activeBudgetStatuses(Ref ref) async {
+Stream<List<BudgetStatus>> activeBudgetStatuses(Ref ref) {
   final budgetRepo = ref.watch(budgetsRepositoryProvider);
-  final txRepo = ref.watch(transactionsRepositoryProvider);
-  final categories = await ref.watch(categoriesStreamProvider.future);
+  final txRepo     = ref.watch(transactionsRepositoryProvider);
 
-  final activeBudgets = await budgetRepo.getActive();
-  final categoryMap = {for (final c in categories) c.id: c};
+  return budgetRepo.watchAll().asyncMap((allBudgets) async {
+    try {
+      final categories    = await ref.read(categoriesStreamProvider.future);
+      final now           = DateTime.now();
+      final activeBudgets = allBudgets.where((b) =>
+          !b.startDate.isAfter(now) && !b.endDate.isBefore(now)).toList();
+      final categoryMap   = {for (final c in categories) c.id: c};
 
-  final statuses = await Future.wait(
-    activeBudgets.map((budget) async {
-      final category = categoryMap[budget.categoryId];
-      final spent = await txRepo.getSpentForCategory(
-        categoryId: budget.categoryId,
-        from: budget.startDate,
-        to: budget.endDate,
+      final statuses = await Future.wait(
+        activeBudgets.map((budget) async {
+          final category = categoryMap[budget.categoryId];
+          final spent    = await txRepo.getSpentForCategory(
+            categoryId: budget.categoryId,
+            from: budget.startDate,
+            to: budget.endDate,
+          );
+          return BudgetStatus(
+            budget: budget,
+            spent: spent,
+            categoryName:     category?.name     ?? 'Unknown',
+            categoryColorHex: category?.colorHex ?? '9E9E9E',
+            categoryIconName: category?.iconName  ?? 'dots_horizontal',
+          );
+        }),
       );
 
-      return BudgetStatus(
-        budget: budget,
-        spent: spent,
-        categoryName: category?.name ?? 'Unknown',
-        categoryColorHex: category?.colorHex ?? '9E9E9E',
-        categoryIconName: category?.iconName ?? 'dots_horizontal',
-      );
-    }),
-  );
-
-  return statuses;
+      return statuses;
+    } catch (_) {
+      return <BudgetStatus>[];
+    }
+  });
 }
 
 // ── Notifier ────────────────────────────────────────────────────────────────
@@ -64,38 +71,18 @@ Future<List<BudgetStatus>> activeBudgetStatuses(Ref ref) async {
 @riverpod
 class BudgetsNotifier extends _$BudgetsNotifier {
   @override
-  AsyncValue<List<Budget>> build() =>
-      ref.watch(budgetsStreamProvider).when(
-            data: AsyncData.new,
-            loading: () => const AsyncLoading(),
-            error: AsyncError.new,
-          );
+  void build() {}  // stateless — UI reads from budgetsStream directly
 
   IBudgetsRepository get _repo => ref.read(budgetsRepositoryProvider);
 
   Future<bool> addBudget(Budget budget) async {
-    try {
-      final overlap = await _repo.hasOverlap(
-        categoryId: budget.categoryId,
-        startDate: budget.startDate,
-        endDate: budget.endDate,
-      );
-      if (overlap) return false;
-      await _repo.addBudget(budget);
-      return true;
-    } catch (e) {
-      rethrow;
-    }
+    final hasActive = await _repo.hasActiveBudget(budget.categoryId);
+    if (hasActive) return false;
+    await _repo.addBudget(budget);
+    return true;
   }
 
   Future<bool> updateBudget(Budget budget) async {
-    final overlap = await _repo.hasOverlap(
-      categoryId: budget.categoryId,
-      startDate: budget.startDate,
-      endDate: budget.endDate,
-      excludeId: budget.id,
-    );
-    if (overlap) return false;
     await _repo.updateBudget(budget);
     return true;
   }
