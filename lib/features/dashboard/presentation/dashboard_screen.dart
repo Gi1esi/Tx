@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:hugeicons/hugeicons.dart';
 
 import '../../../core/settings/month_start_provider.dart';
@@ -53,6 +54,7 @@ class DashboardScreen extends ConsumerWidget {
 
               // ── Greeting ──────────────────────────────────────────────────
               const SliverToBoxAdapter(child: _Greeting()),
+              const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.x2l)),
 
               // ── Period selector ───────────────────────────────────────────
               const SliverToBoxAdapter(child: _PeriodSelector()),
@@ -89,21 +91,32 @@ class _TopBar extends ConsumerWidget {
           AppSpacing.x2l, AppSpacing.lg, AppSpacing.x2l, 0),
       child: Row(
         children: [
-          // Logo wordmark
-          RichText(
-            text: TextSpan(
-              children: [
-                TextSpan(
-                  text: 'Trans',
-                  style: AppTextStyles.headingMedium,
+          // Logo mark + wordmark
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SvgPicture.asset(
+                'assets/images/logo.svg',
+                width: 28,
+                height: 28,
+              ),
+              AppSpacing.hGapSm,
+              RichText(
+                text: TextSpan(
+                  children: [
+                    TextSpan(
+                      text: 'Trans',
+                      style: AppTextStyles.headingMedium,
+                    ),
+                    TextSpan(
+                      text: 'actly',
+                      style: AppTextStyles.headingMedium
+                          .copyWith(color: AppColors.primary),
+                    ),
+                  ],
                 ),
-                TextSpan(
-                  text: 'actly',
-                  style: AppTextStyles.headingMedium
-                      .copyWith(color: AppColors.primary),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
 
           const Spacer(),
@@ -137,9 +150,6 @@ class _TopBar extends ConsumerWidget {
             ),
 
           AppSpacing.hGapSm,
-
-          // Notification
-          _NavIcon(icon: AppIcons.notification, onTap: () {}),
         ],
       ),
     );
@@ -196,12 +206,6 @@ class _Greeting extends ConsumerWidget {
             '$_greeting${first.isNotEmpty ? ', $first' : ''}',
             style: AppTextStyles.headingLarge,
           ),
-          AppSpacing.gapXs,
-          Text(
-            AppFormatters.monthYear(DateTime.now()),
-            style: AppTextStyles.bodyMedium
-                .copyWith(color: AppColors.textSecondary),
-          ),
         ],
       ),
     );
@@ -251,6 +255,7 @@ class _PeriodSelector extends ConsumerWidget {
                   ),
                   child: Text(
                     period.label,
+                    textAlign: TextAlign.center,
                     style: AppTextStyles.labelMedium.copyWith(
                       color: isSelected
                           ? AppColors.textInverse
@@ -380,7 +385,10 @@ class _StatColumn extends StatelessWidget {
           AppSpacing.gapMd,
           Text(
             AppFormatters.currencyShort(amount),
-            style: AppTextStyles.amountMedium.copyWith(color: color),
+            style: AppTextStyles.labelLarge.copyWith(
+              color: color,
+              fontSize: 18,
+            ),
           ),
         ],
       ),
@@ -625,22 +633,67 @@ class _TransactionRow extends ConsumerWidget {
                       color: color, fontWeight: FontWeight.w600),
                 ),
                 AppSpacing.gapXs,
-                if (!transaction.isSplitChild)
-                  GestureDetector(
-                    onTap: () => showSplitTransactionSheet(context, transaction),
-                    behavior: HitTestBehavior.opaque,
-                    child: Text('split',
-                        style: AppTextStyles.bodySmall.copyWith(
-                            fontSize: 9, color: AppColors.textDisabled)),
-                  )
-                else
-                  Text('split',
-                      style: AppTextStyles.bodySmall
-                          .copyWith(fontSize: 9, color: AppColors.textDisabled)),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!transaction.isSplitChild)
+                      GestureDetector(
+                        onTap: () => showSplitTransactionSheet(context, transaction),
+                        behavior: HitTestBehavior.opaque,
+                        child: Text('split',
+                            style: AppTextStyles.bodySmall.copyWith(
+                                fontSize: 9, color: AppColors.textDisabled)),
+                      )
+                    else
+                      Text('split',
+                          style: AppTextStyles.bodySmall.copyWith(
+                              fontSize: 9, color: AppColors.textDisabled)),
+                    if (transaction.source == TransactionSource.manual) ...[
+                      AppSpacing.hGapSm,
+                      GestureDetector(
+                        onTap: () => _confirmDelete(context, ref),
+                        behavior: HitTestBehavior.opaque,
+                        child: const Icon(HugeIcons.strokeRoundedDelete01,
+                            size: 11, color: AppColors.expense),
+                      ),
+                    ],
+                  ],
+                ),
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+  void _confirmDelete(BuildContext context, WidgetRef ref) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
+        title: Text('Delete transaction?', style: AppTextStyles.labelLarge),
+        content: Text(
+          '"${transaction.description}" will be permanently removed.',
+          style: AppTextStyles.bodySmall
+              .copyWith(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              ref
+                  .read(transactionsNotifierProvider.notifier)
+                  .deleteTransaction(transaction.id);
+              Navigator.pop(context);
+            },
+            child: Text('Delete',
+                style: TextStyle(color: AppColors.expense)),
+          ),
+        ],
       ),
     );
   }

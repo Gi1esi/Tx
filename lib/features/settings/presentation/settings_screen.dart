@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons/hugeicons.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/settings/month_start_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../accounts/presentation/accounts_screen.dart';
 import '../../categories/presentation/categories_screen.dart';
+import '../../export/export_sheet.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -31,6 +34,14 @@ class SettingsScreen extends ConsumerWidget {
                 children: [
                   _SectionLabel('Manage'),
                   _SettingsTile(
+                    icon: HugeIcons.strokeRoundedBank,
+                    label: 'Accounts',
+                    subtitle: 'Add or edit your bank and mobile money accounts',
+                    onTap: () => Navigator.push(context,
+                        MaterialPageRoute(
+                            builder: (_) => const AccountsScreen())),
+                  ),
+                  _SettingsTile(
                     icon: HugeIcons.strokeRoundedTag01,
                     label: 'Categories',
                     subtitle: 'Create and edit income & expense categories',
@@ -40,10 +51,42 @@ class SettingsScreen extends ConsumerWidget {
                           builder: (_) => const CategoriesScreen()),
                     ),
                   ),
+                  _SettingsTile(
+                    icon: HugeIcons.strokeRoundedFileExport,
+                    label: 'Export Transactions',
+                    subtitle: 'Download as CSV or PDF',
+                    onTap: () => showModalBottomSheet(
+                      context: context,
+                      backgroundColor: AppColors.surface,
+                      isScrollControlled: true,
+                      shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadius.sheetRadius),
+                      builder: (_) => const ExportSheet(),
+                    ),
+                  ),
                   AppSpacing.gapX2l,
                   _SectionLabel('Preferences'),
                   const _MonthStartTile(),
-                  // More settings can be added here later
+                  AppSpacing.gapX2l,
+                  _SectionLabel('Support'),
+                  _SettingsTile(
+                    icon: HugeIcons.strokeRoundedShield01,
+                    label: 'Privacy Policy',
+                    subtitle: 'How we handle your data',
+                    onTap: () => launchUrl(
+                      Uri.parse('https://portfolio-psi-two-g5lh7od6z0.vercel.app/transactly/privacy'),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
+                  _SettingsTile(
+                    icon: HugeIcons.strokeRoundedMail01,
+                    label: 'Contact & Support',
+                    subtitle: 'Get help or send feedback',
+                    onTap: () => launchUrl(
+                      Uri.parse('https://portfolio-psi-two-g5lh7od6z0.vercel.app/contact'),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
                 ],
               ),
             ),

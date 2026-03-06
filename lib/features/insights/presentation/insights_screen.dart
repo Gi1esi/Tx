@@ -99,6 +99,7 @@ class _PeriodChips extends ConsumerWidget {
                     ),
                   ),
                   child: Text(p.label,
+                      textAlign: TextAlign.center,
                       style: AppTextStyles.labelMedium.copyWith(
                         color: isSelected
                             ? AppColors.primary

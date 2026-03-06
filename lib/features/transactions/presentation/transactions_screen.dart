@@ -338,6 +338,15 @@ class _TransactionTile extends ConsumerWidget {
   final Transaction transaction;
 
   @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      _TileContent(transaction: transaction);
+}
+
+class _TileContent extends ConsumerWidget {
+  const _TileContent({required this.transaction});
+  final Transaction transaction;
+
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isCredit = transaction.transactionType == TransactionType.credit;
     final color    = isCredit ? AppColors.income : AppColors.expense;
@@ -400,7 +409,7 @@ class _TransactionTile extends ConsumerWidget {
               ),
             ),
 
-            // Amount + split label
+            // Amount + split + delete
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -410,22 +419,67 @@ class _TransactionTile extends ConsumerWidget {
                       color: color, fontWeight: FontWeight.w600),
                 ),
                 AppSpacing.gapXs,
-                if (!transaction.isSplitChild)
-                  GestureDetector(
-                    onTap: () => showSplitTransactionSheet(context, transaction),
-                    behavior: HitTestBehavior.opaque,
-                    child: Text('split',
-                        style: AppTextStyles.bodySmall.copyWith(
-                            fontSize: 9, color: AppColors.textDisabled)),
-                  )
-                else
-                  Text('split',
-                      style: AppTextStyles.bodySmall
-                          .copyWith(fontSize: 9, color: AppColors.textDisabled)),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!transaction.isSplitChild)
+                      GestureDetector(
+                        onTap: () => showSplitTransactionSheet(context, transaction),
+                        behavior: HitTestBehavior.opaque,
+                        child: Text('split',
+                            style: AppTextStyles.bodySmall.copyWith(
+                                fontSize: 9, color: AppColors.textDisabled)),
+                      )
+                    else
+                      Text('split',
+                          style: AppTextStyles.bodySmall.copyWith(
+                              fontSize: 9, color: AppColors.textDisabled)),
+                    if (transaction.source == TransactionSource.manual) ...[
+                      AppSpacing.hGapSm,
+                      GestureDetector(
+                        onTap: () => _confirmDelete(context, ref),
+                        behavior: HitTestBehavior.opaque,
+                        child: const Icon(HugeIcons.strokeRoundedDelete01,
+                            size: 11, color: AppColors.expense),
+                      ),
+                    ],
+                  ],
+                ),
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+  void _confirmDelete(BuildContext context, WidgetRef ref) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardRadius),
+        title: Text('Delete transaction?', style: AppTextStyles.labelLarge),
+        content: Text(
+          '"${transaction.description}" will be permanently removed.',
+          style: AppTextStyles.bodySmall
+              .copyWith(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              ref
+                  .read(transactionsNotifierProvider.notifier)
+                  .deleteTransaction(transaction.id);
+              Navigator.pop(context);
+            },
+            child: Text('Delete',
+                style: TextStyle(color: AppColors.expense)),
+          ),
+        ],
       ),
     );
   }
