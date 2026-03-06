@@ -114,7 +114,7 @@ class _SmsImportSheetState extends ConsumerState<_SmsImportSheet> {
 
     try {
       final service = ref.read(smsImportServiceProvider);
-      final result  = await service.importAll();
+      final result = await service.importSinceLastRun();
 
       setState(() => _state = _state.copyWith(
             stage: _ImportStage.done,
@@ -171,8 +171,8 @@ class _IdleView extends StatelessWidget {
         Text('Import from SMS', style: AppTextStyles.headingMedium),
         AppSpacing.gapSm,
         Text(
-          'Transactly will scan your SMS inbox and automatically '
-          'import transactions from National Bank of Malawi.\n\n'
+          'Transactly will scan for new SMS messages from your bank '
+          'since your last import.\n\n'
           'Already-imported messages are skipped — safe to run multiple times.',
           style: AppTextStyles.bodyMedium
               .copyWith(color: AppColors.textSecondary),

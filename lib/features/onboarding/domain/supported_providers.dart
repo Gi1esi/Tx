@@ -58,7 +58,7 @@ const List<SupportedProvider> kSupportedProviders = [
   ),
   SupportedProvider(
     name: 'TNM Mpamba',
-    smsSenderId: 'MPAMBA,TNM',
+    smsSenderId: 'MPAMBA',
     accountType: AccountType.mobileMoney,
     numberLabel: 'Phone Number',
     numberHint: 'e.g. 0881234567',

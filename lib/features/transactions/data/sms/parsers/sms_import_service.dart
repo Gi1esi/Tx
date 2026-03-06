@@ -1,6 +1,7 @@
 import 'package:another_telephony/telephony.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../domain/i_transactions_repository.dart';
 import '../../../presentation/transactions_provider.dart';
@@ -10,6 +11,8 @@ import 'parser_registry.dart';
 
 part 'sms_import_service.g.dart';
 
+const _kLastImportKey = 'last_sms_import_ms';
+
 @Riverpod(keepAlive: true)
 SmsImportService smsImportService(Ref ref) {
   return SmsImportService(
@@ -18,23 +21,16 @@ SmsImportService smsImportService(Ref ref) {
   );
 }
 
-/// Result of an SMS import run
 class ImportResult {
   const ImportResult({
     required this.imported,
     required this.skipped,
     required this.failed,
   });
-
-  final int imported; // new transactions added
-  final int skipped;  // duplicates ignored
-  final int failed;   // messages that couldn't be parsed
-
+  final int imported;
+  final int skipped;
+  final int failed;
   int get total => imported + skipped + failed;
-
-  @override
-  String toString() =>
-      'ImportResult(imported: $imported, skipped: $skipped, failed: $failed)';
 }
 
 class SmsImportService {
@@ -42,17 +38,34 @@ class SmsImportService {
 
   final ITransactionsRepository txRepo;
   final Ref ref;
-
   final _telephony = Telephony.instance;
   final _registry  = ParserRegistry.instance;
 
-  /// Scans the entire SMS inbox and imports transactions for all tracked accounts.
-  /// Safe to call multiple times — deduplication hash prevents re-imports.
-  Future<ImportResult> importAll() async {
-    final accounts = await ref.read(accountsRepositoryProvider).getAll();
-    if (accounts.isEmpty) return const ImportResult(imported: 0, skipped: 0, failed: 0);
+  /// Initial import — scans back 24 months. Used on onboarding step 4.
+  Future<ImportResult> importInitial({int months = 24}) async {
+    final cutoff = DateTime.now().subtract(Duration(days: months * 30));
+    return _runImport(since: cutoff, saveTimestamp: true);
+  }
 
-    // Build a map of senderId → account for fast lookup
+  /// Refresh — scans only since last import. Falls back to 24 months.
+  Future<ImportResult> importSinceLastRun() async {
+    final prefs = await SharedPreferences.getInstance();
+    final lastMs = prefs.getInt(_kLastImportKey);
+    final since = lastMs != null
+        ? DateTime.fromMillisecondsSinceEpoch(lastMs)
+        : DateTime.now().subtract(const Duration(days: 730));
+    return _runImport(since: since, saveTimestamp: true);
+  }
+
+  Future<ImportResult> _runImport({
+    required DateTime since,
+    required bool saveTimestamp,
+  }) async {
+    final accounts = await ref.read(accountsRepositoryProvider).getAll();
+    if (accounts.isEmpty) {
+      return const ImportResult(imported: 0, skipped: 0, failed: 0);
+    }
+
     final senderMap = <String, Account>{};
     for (final account in accounts) {
       for (final id in account.smsSenderId.split(',')) {
@@ -64,67 +77,56 @@ class SmsImportService {
     int skipped  = 0;
     int failed   = 0;
 
-    try {
-      final messages = await _telephony.getInboxSms(
-        columns: [
-          SmsColumn.ADDRESS,
-          SmsColumn.BODY,
-          SmsColumn.DATE,
-        ],
+    final sinceMs = since.millisecondsSinceEpoch;
+
+    final messages = await _telephony.getInboxSms(
+      columns: [SmsColumn.ADDRESS, SmsColumn.BODY, SmsColumn.DATE],
+      filter: SmsFilter.where(SmsColumn.DATE)
+          .greaterThanOrEqualTo(sinceMs.toString()),
+    );
+
+    for (final sms in messages) {
+      final sender = sms.address ?? '';
+      final body   = sms.body ?? '';
+      final date   = sms.date != null
+          ? DateTime.fromMillisecondsSinceEpoch(sms.date!)
+          : DateTime.now();
+
+      final account = senderMap[sender.toLowerCase()];
+      if (account == null) { failed++; continue; }
+
+      final tx = _registry.parse(
+        message: body,
+        sender: sender,
+        accountId: account.id,
+        receivedAt: date,
       );
 
-      for (final sms in messages) {
-        final sender = sms.address ?? '';
-        final body   = sms.body ?? '';
-        final date   = sms.date != null
-            ? DateTime.fromMillisecondsSinceEpoch(sms.date!)
-            : DateTime.now();
+      if (tx == null) { failed++; continue; }
 
-        // Find matching account
-        final account = senderMap[sender.toLowerCase()];
-        if (account == null) {
-          failed++;
-          continue;
-        }
-
-        // Try to parse
-        final tx = _registry.parse(
-          message: body,
-          sender: sender,
-          accountId: account.id,
-          receivedAt: date,
-        );
-
-        if (tx == null) {
-          failed++;
-          continue;
-        }
-
-        // Check for duplicate
-        if (tx.deduplicationHash != null &&
-            await txRepo.existsByHash(tx.deduplicationHash!)) {
-          skipped++;
-          continue;
-        }
-
-        await txRepo.addTransaction(tx);
-        imported++;
+      if (tx.deduplicationHash != null &&
+          await txRepo.existsByHash(tx.deduplicationHash!)) {
+        skipped++;
+        continue;
       }
-    } catch (e) {
-      // Telephony permission not granted or other error
-      rethrow;
+
+      await txRepo.addTransaction(tx);
+      imported++;
+    }
+
+    if (saveTimestamp) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_kLastImportKey, DateTime.now().millisecondsSinceEpoch);
     }
 
     return ImportResult(imported: imported, skipped: skipped, failed: failed);
   }
 
-  /// Listen for new incoming SMS in real time and auto-import
   void startListening() {
     _telephony.listenIncomingSms(
       onNewMessage: (SmsMessage message) async {
         final sender  = message.address ?? '';
         final body    = message.body ?? '';
-        final date    = DateTime.now();
         final account = await _resolveAccount(sender);
         if (account == null) return;
 
@@ -132,9 +134,9 @@ class SmsImportService {
           message: body,
           sender: sender,
           accountId: account.id,
-          receivedAt: date,
+          receivedAt: DateTime.now(),
         );
-        if (tx == null) { return; }
+        if (tx == null) return;
 
         if (tx.deduplicationHash != null &&
             await txRepo.existsByHash(tx.deduplicationHash!)) {

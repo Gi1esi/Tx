@@ -4,23 +4,45 @@ import 'transaction.dart';
 enum InsightsPeriod { day, week, month, sixMonths, allTime }
 
 extension InsightsPeriodX on InsightsPeriod {
-  /// Returns the start date for this period relative to [now].
-  /// Returns null for allTime (no lower bound).
-  DateTime? startDate(DateTime now) => switch (this) {
-        InsightsPeriod.day       => DateTime(now.year, now.month, now.day),
-        InsightsPeriod.week      => now.subtract(const Duration(days: 7)),
-        InsightsPeriod.month     => DateTime(now.year, now.month, 1),
-        InsightsPeriod.sixMonths => DateTime(now.year, now.month - 6, 1),
-        InsightsPeriod.allTime   => null,
-      };
+  /// [monthStartDay] — day of month the user's cycle starts (1–28).
+  /// Default 1 = calendar month.
+  DateTime? startDate(DateTime now, {int monthStartDay = 1}) {
+    final today = DateTime(now.year, now.month, now.day);
+    switch (this) {
+      case InsightsPeriod.day:
+        return today;
+      case InsightsPeriod.week:
+        return today.subtract(Duration(days: today.weekday - 1));
+      case InsightsPeriod.month:
+        // If today is on or after the start day → cycle started this month
+        // If today is before the start day → cycle started last month
+        if (now.day >= monthStartDay) {
+          return DateTime(now.year, now.month, monthStartDay);
+        } else {
+          return DateTime(now.year, now.month - 1, monthStartDay);
+        }
+      case InsightsPeriod.sixMonths:
+        return DateTime(now.year, now.month - 5, 1);
+      case InsightsPeriod.allTime:
+        return null;
+    }
+  }
 
   String get label => switch (this) {
         InsightsPeriod.day       => 'Today',
-        InsightsPeriod.week      => '7 Days',
+        InsightsPeriod.week      => 'Week',
         InsightsPeriod.month     => 'Month',
         InsightsPeriod.sixMonths => '6 Months',
         InsightsPeriod.allTime   => 'All Time',
       };
+
+  String dateRangeLabel(DateTime now, {int monthStartDay = 1}) {
+    final from = startDate(now, monthStartDay: monthStartDay);
+    const m = ['Jan','Feb','Mar','Apr','May','Jun',
+                'Jul','Aug','Sep','Oct','Nov','Dec'];
+    if (from == null) return 'All time';
+    return '${m[from.month - 1]} ${from.day} – ${m[now.month - 1]} ${now.day}';
+  }
 }
 
 abstract class ITransactionsRepository {
@@ -81,10 +103,23 @@ abstract class ITransactionsRepository {
     required DateTime to,
   });
 
+  Future<Map<String?, double>> getIncomeByCategory({
+    required String accountId,
+    required DateTime from,
+    required DateTime to,
+  });
+
   Future<double> getSpentForCategory({
     required String categoryId,
     required DateTime from,
     required DateTime to,
     String? accountId,
+  });
+
+  /// Returns monthly debit/credit totals for the last [months] months.
+  /// Map key is "YYYY-MM", value is {'debit': x, 'credit': y}.
+  Future<Map<String, Map<String, double>>> getMonthlyTotals({
+    required String accountId,
+    int months = 6,
   });
 }

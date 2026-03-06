@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="200" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A1D27"/>
+      <stop offset="100%" stop-color="#0F1117"/>
+    </linearGradient>
+    <linearGradient id="xGrad" x1="0" y1="0" x2="200" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00E676"/>
+      <stop offset="100%" stop-color="#00C853"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Background rounded square -->
+  <rect width="200" height="200" rx="44" fill="url(#bgGrad)"/>
+
+  <!-- Subtle border -->
+  <rect width="200" height="200" rx="44" stroke="#2A2E42" stroke-width="1.5"/>
+
+  <!-- T — large, white, top-left weighted -->
+  <rect x="28" y="38" width="100" height="18" rx="5" fill="#F1F3FA"/>
+  <rect x="61" y="38" width="18" height="90" rx="5" fill="#F1F3FA"/>
+
+  <!-- X — electric green, bottom-right, overlapping T -->
+  <line x1="80" y1="98" x2="168" y2="168" stroke="url(#xGrad)" stroke-width="18" stroke-linecap="round" filter="url(#glow)"/>
+  <line x1="168" y1="98" x2="80" y2="168" stroke="url(#xGrad)" stroke-width="18" stroke-linecap="round" filter="url(#glow)"/>
+
+  <!-- Green dot accent — bottom left -->
+  <circle cx="38" cy="166" r="7" fill="#00E676" opacity="0.9" filter="url(#glow)"/>
+</svg>

@@ -12,11 +12,10 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
 
   // ── Reads ──────────────────────────────────────────────────────────────────
 
-  /// Top-level transactions for an account (excludes split children), newest first
+  /// All transactions for an account including split children, newest first
   Stream<List<TransactionsTableData>> watchByAccount(String accountId) =>
       (select(transactionsTable)
-            ..where((t) =>
-                t.accountId.equals(accountId) & t.parentId.isNull())
+            ..where((t) => t.accountId.equals(accountId))
             ..orderBy([(t) => OrderingTerm.desc(t.transactionDate)]))
           .watch();
 
@@ -28,7 +27,6 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
       (select(transactionsTable)
             ..where((t) =>
                 t.accountId.equals(accountId) &
-                t.parentId.isNull() &
                 t.transactionDate.isBiggerOrEqualValue(from) &
                 t.transactionDate.isSmallerOrEqualValue(to))
             ..orderBy([(t) => OrderingTerm.desc(t.transactionDate)]))
@@ -49,8 +47,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     int limit = 10,
   }) =>
       (select(transactionsTable)
-            ..where((t) =>
-                t.accountId.equals(accountId) & t.parentId.isNull())
+            ..where((t) => t.accountId.equals(accountId))
             ..orderBy([(t) => OrderingTerm.desc(t.transactionDate)])
             ..limit(limit))
           .get();
@@ -110,7 +107,6 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     final rows = await (select(transactionsTable)
           ..where((t) =>
               t.accountId.equals(accountId) &
-              t.parentId.isNull() &
               t.transactionDate.isBiggerOrEqualValue(from) &
               t.transactionDate.isSmallerOrEqualValue(to)))
         .get();
@@ -132,7 +128,26 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
           ..where((t) =>
               t.accountId.equals(accountId) &
               t.transactionType.equals('debit') &
-              t.parentId.isNull() &
+              t.transactionDate.isBiggerOrEqualValue(from) &
+              t.transactionDate.isSmallerOrEqualValue(to)))
+        .get();
+
+    final Map<String?, double> result = {};
+    for (final row in rows) {
+      result[row.categoryId] = (result[row.categoryId] ?? 0) + row.amount;
+    }
+    return result;
+  }
+
+  Future<Map<String?, double>> getIncomeByCategory({
+    required String accountId,
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final rows = await (select(transactionsTable)
+          ..where((t) =>
+              t.accountId.equals(accountId) &
+              t.transactionType.equals('credit') &
               t.transactionDate.isBiggerOrEqualValue(from) &
               t.transactionDate.isSmallerOrEqualValue(to)))
         .get();
@@ -154,7 +169,6 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
       ..where((t) =>
           t.categoryId.equals(categoryId) &
           t.transactionType.equals('debit') &
-          t.parentId.isNull() &
           t.transactionDate.isBiggerOrEqualValue(from) &
           t.transactionDate.isSmallerOrEqualValue(to));
     if (accountId != null) {
@@ -162,5 +176,32 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     }
     final rows = await query.get();
     return rows.fold<double>(0.0, (sum, row) => sum + row.amount);
+  }
+
+  Future<Map<String, Map<String, double>>> getMonthlyTotals({
+    required String accountId,
+    int months = 6,
+  }) async {
+    final now  = DateTime.now();
+    // Safe month subtraction — go back (months-1) full months
+    final from = DateTime(now.year, now.month - (months - 1), 1);
+    final rows = await (select(transactionsTable)
+          ..where((t) =>
+              t.accountId.equals(accountId) &
+              t.transactionDate.isBiggerOrEqualValue(from)))
+        .get();
+
+    final Map<String, Map<String, double>> result = {};
+    for (final row in rows) {
+      final key = '${row.transactionDate.year}-'
+          '${row.transactionDate.month.toString().padLeft(2, '0')}';
+      result.putIfAbsent(key, () => {'debit': 0.0, 'credit': 0.0});
+      if (row.transactionType == 'debit') {
+        result[key]!['debit'] = result[key]!['debit']! + row.amount;
+      } else {
+        result[key]!['credit'] = result[key]!['credit']! + row.amount;
+      }
+    }
+    return result;
   }
 }

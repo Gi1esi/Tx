@@ -41,15 +41,15 @@ final budgetsStreamProvider = AutoDisposeStreamProvider<List<Budget>>.internal(
 // ignore: unused_element
 typedef BudgetsStreamRef = AutoDisposeStreamProviderRef<List<Budget>>;
 String _$activeBudgetStatusesHash() =>
-    r'92bcde0b1585bdef0036caf86cebaebe443e85fa';
+    r'd4768472c5a03652de8c2fb2589e649188e9e0c4';
 
 /// Joins active budgets with real spending and category info.
-/// This is what the UI consumes — never raw Budget objects.
+/// Stream-based so the UI updates immediately when a budget is added/deleted.
 ///
 /// Copied from [activeBudgetStatuses].
 @ProviderFor(activeBudgetStatuses)
 final activeBudgetStatusesProvider =
-    AutoDisposeFutureProvider<List<BudgetStatus>>.internal(
+    AutoDisposeStreamProvider<List<BudgetStatus>>.internal(
       activeBudgetStatuses,
       name: r'activeBudgetStatusesProvider',
       debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
@@ -62,16 +62,13 @@ final activeBudgetStatusesProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef ActiveBudgetStatusesRef =
-    AutoDisposeFutureProviderRef<List<BudgetStatus>>;
-String _$budgetsNotifierHash() => r'396d8c555ca6edb79071deda4f74e568123da324';
+    AutoDisposeStreamProviderRef<List<BudgetStatus>>;
+String _$budgetsNotifierHash() => r'a0b2aba3b2df9ea4241ebf0cf9398c7de4ef71e4';
 
 /// See also [BudgetsNotifier].
 @ProviderFor(BudgetsNotifier)
 final budgetsNotifierProvider =
-    AutoDisposeNotifierProvider<
-      BudgetsNotifier,
-      AsyncValue<List<Budget>>
-    >.internal(
+    AutoDisposeNotifierProvider<BudgetsNotifier, void>.internal(
       BudgetsNotifier.new,
       name: r'budgetsNotifierProvider',
       debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
@@ -81,6 +78,6 @@ final budgetsNotifierProvider =
       allTransitiveDependencies: null,
     );
 
-typedef _$BudgetsNotifier = AutoDisposeNotifier<AsyncValue<List<Budget>>>;
+typedef _$BudgetsNotifier = AutoDisposeNotifier<void>;
 // ignore_for_file: type=lint
 // ignore_for_file: subtype_of_sealed_class, invalid_use_of_internal_member, invalid_use_of_visible_for_testing_member, deprecated_member_use_from_same_package
